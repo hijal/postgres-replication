@@ -5,7 +5,8 @@
     "scripts": {
         "build": "tsc",
         "typecheck": "tsc --noEmit",
-        "start": "npm run build && node dist/index.js"
+        "start": "npm run build && node dist/index.js",
+        "ryw": "npm run build && node dist/ryw.js"
     },
     "keywords": [],
     "author": "hijikesh hijal",
