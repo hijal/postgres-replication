@@ -93,20 +93,13 @@ export function sleep(ms: number): Promise<void> {
 export async function setApplyDelay(ms: number) {
     await replica.query(`ALTER SYSTEM SET recovery_min_apply_delay = '${ms}ms'`);
     await replica.query('SELECT pg_reload_conf()');
-    const expected =
-        ms === 0
-            ? '0'
-            : ms % 60_000 === 0
-              ? `${ms / 60_000}min`
-              : ms % 1000 === 0
-                ? `${ms / 1000}s`
-                : `${ms}ms`;
+    const expected = String(ms);
 
     for (let i = 0; i < 50; i++) {
         if (
             (await scalarText(
                 replica,
-                "SELECT current_setting('recovery_min_apply_delay') AS v",
+                "SELECT setting AS v FROM pg_settings WHERE name = 'recovery_min_apply_delay'",
             )) === expected
         ) {
             return;
