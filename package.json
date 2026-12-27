@@ -5,7 +5,7 @@
     "scripts": {
         "build": "tsc",
         "typecheck": "tsc --noEmit",
-        "start": "npm run build && node dist/index.js",
+        "lag": "npm run build && node dist/lag.js",
         "ryw": "npm run build && node dist/ryw.js"
     },
     "keywords": [],
