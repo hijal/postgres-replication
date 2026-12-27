@@ -6,7 +6,8 @@
         "build": "tsc",
         "typecheck": "tsc --noEmit",
         "lag": "npm run build && node dist/lag.js",
-        "ryw": "npm run build && node dist/ryw.js"
+        "ryw": "npm run build && node dist/ryw.js",
+        "failover": "npm run build && node dist/failover.js"
     },
     "keywords": [],
     "author": "hijikesh hijal",
@@ -14,6 +15,7 @@
     "type": "commonjs",
     "devDependencies": {
         "@types/node": "^26.6.11",
+        "@types/pg": "^8.23.1",
         "typescript": "^7.0.2"
     },
     "dependencies": {
