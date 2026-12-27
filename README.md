@@ -1,72 +1,59 @@
 # PostgreSQL Replication
 
-A PostgreSQL 17 primary and streaming replica in Docker, with three TypeScript scripts that show what replication lag does to an application.
+You save something, the page reloads, and it isn't there. A second later it shows up.
 
-| Script             | What it shows                                                       |
-| ------------------ | ------------------------------------------------------------------- |
-| `npm run lag`      | A row you just wrote is missing when you read it from the replica   |
-| `npm run ryw`      | Three ways to read your own writes, and what each one costs         |
-| `npm run failover` | Which writes are lost when the primary dies and the replica takes over |
+That's replication lag, and I built this to see it happen on my own machine. It runs a PostgreSQL primary and a replica in Docker, plus three small TypeScript scripts that poke at them.
 
-## Setup
+## Running it
 
-Requires Node.js 22+, Docker Compose v2, and free ports 5438 (primary) and 5439 (replica).
+You'll need Node.js 22+ and Docker, with ports 5438 and 5439 free.
 
 ```bash
 npm install
 docker compose up -d --wait
 ```
 
-Check that the replica is following the primary:
+Then run the scripts in this order. `failover` goes last because it breaks the cluster.
 
 ```bash
-docker compose exec replica psql -U taskflow -tAc "SELECT pg_is_in_recovery()"
-# t
+npm run lag
+npm run ryw
+npm run failover
 ```
 
-## Results
+## What I found
 
-Measured with both databases on one machine. Your timings will vary.
+### lag
 
-### Lag
+This writes a row to the primary and immediately looks for it on the replica. It was missing 199 times out of 200.
 
-Each row is written to the primary, then read from the replica straight away.
+The replica was only about 2 ms behind, but the read got there faster.
 
-| Situation             | Not found | Visible after (p50) |
-| --------------------- | --------- | ------------------- |
-| Normal                | 199/200   | 2.1 ms              |
-| Replica 200 ms behind | 50/50     | 200.7 ms            |
+### ryw
 
-### Read your own writes
+Short for "read your writes". This holds the replica 200 ms behind and tries three ways around the problem, next to doing nothing:
 
-The replica is kept 200 ms behind.
+| Approach                              | Found it | Write  | Read   |
+| ------------------------------------- | -------- | ------ | ------ |
+| Do nothing                            | 0/30     | 2 ms   | 1 ms   |
+| Read from the primary                 | 30/30    | 2 ms   | 1 ms   |
+| Wait for the replica, then read       | 30/30    | 2 ms   | 201 ms |
+| Make the write wait (`remote_apply`)  | 30/30    | 202 ms | 1 ms   |
 
-| Strategy                                | Found | Write    | Read     |
-| --------------------------------------- | ----- | -------- | -------- |
-| Read from the replica                   | 0/30  | 2.1 ms   | 0.6 ms   |
-| Read from the primary (`useMaster`)     | 30/30 | 2.1 ms   | 0.6 ms   |
-| Wait for the replica to reach the write's WAL position (LSN) | 30/30 | 1.9 ms | 200.9 ms |
-| `synchronous_commit = remote_apply`     | 30/30 | 202.1 ms | 0.8 ms   |
+All three work, but you pay somewhere: more load on the primary, slower reads, or slower writes.
 
-### Failover
+### failover
 
-The replica is disconnected, more events are written, then the primary is killed and the replica is promoted.
+This cuts the replica off, writes 20 more rows to the primary, kills the primary and promotes the replica.
 
-| Events written                      | On the new primary |
-| ----------------------------------- | ------------------ |
-| Before the disconnect               | 10/10              |
-| After it, async                     | 0/20               |
-| After it, `remote_apply`, cancelled | 0/1                |
-| After the failover                  | 1/1                |
+All 20 writes had returned success. None of them were on the new primary.
 
-The 20 async writes were all reported as successful before they were lost.
+## Starting over
 
-## Reset
-
-`npm run failover` leaves the cluster broken on purpose. This deletes all data and starts again:
+After `failover`, this wipes both databases and gives you a fresh cluster:
 
 ```bash
 docker compose down -v && docker compose up -d --wait
 ```
 
-The credentials in this repo are for local use only.
+The passwords in here are only meant for local use, so don't reuse them anywhere real.
